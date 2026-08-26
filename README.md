@@ -4,8 +4,8 @@ A modular, local-host **Streamlit** control center for running a single Amazon.a
 seller account end-to-end. It runs **today** on mock data + inventory-website
 fetch + manual file uploads, and swaps cleanly to **live Amazon SP-API / Ads API**
 later by flipping `USE_MOCK` and filling clearly-marked `TODO` stubs in
-`core/api_client.py`. All config, tasks, price history and chat are persisted in
-**SQLite**.
+`core/api_client.py`. Configuration, tasks, price history, and catalog state are
+persisted in **SQLite**.
 
 ---
 
@@ -37,10 +37,10 @@ Open the URL Streamlit prints (usually http://localhost:8501).
 8. **🔥 Deals** — Amazon deal candidates + best deal price per item.
 9. **🎨 Asset Management** — A+ content suggestions + video upload status (Uploaded/Not Uploaded).
 10. **🚚 FBA / Warehouse Optimization** — upload FBA inventory → resend quantities + stuck-item recommendations.
-11. **📅 Event Planner** — Amazon retail calendar; surfaces upcoming events as Home tasks.
-12. **🧾 Orders & Profit** — orders table + per-item profit/margin + plotly charts.
-13. **⚙️ Settings** — inventory URL/auth, oskar URL/auth, Telegram, SMTP, provider key, Amazon keys, USE_MOCK toggles, notification triggers, **test send**.
-14. **🤖 automation Assistant** — full-page chat + sidebar quick-ask, grounded in live DB context; provider-powered (`automation-opus-4-20250514`) with rule-based fallback; write-actions behind confirmation; history in SQLite.
+11. **☣️ Hazmat & Inactive** — hazmat status tracking, fulfilment routing, and inactive-listing review.
+12. **📅 Event Planner** — Amazon retail calendar; surfaces upcoming events as Home tasks.
+13. **🧾 Orders & Profit** — orders table + per-item profit/margin + plotly charts.
+14. **⚙️ Settings** — inventory URL/auth, oskar URL/auth, Telegram, SMTP, Amazon keys, mock-data toggles, notification triggers, and test sends.
 
 Every list/table page has **CSV + Excel export**. Every action page feeds the
 **central Tasks table**. Notifications (email + Telegram) fire on out-of-stock,
@@ -64,7 +64,6 @@ seller_dashboard/
     oskar_source.py           # product enrichment: Mode A media images / Mode B URL scrape
     inventory_source.py       # fetch product list from your inventory website
     notifier.py               # send_email() (SMTP) + send_telegram() + notify_event()
-    assistant.py              # automation logic: live context + provider call / rule-based fallback
     mock_data.py              # all mock datasets, cached
     styles.py                 # CSS design tokens, glass cards, badges, alerts
     auth.py                   # SHA-256 session-state login
@@ -82,10 +81,10 @@ seller_dashboard/
     deals.py                  # 8
     assets.py                 # 9
     fba.py                    # 10
-    events.py                 # 11
-    orders_profit.py          # 12
-    settings.py               # 13
-    ai_assistant.py           # 14
+    hazmat_inactive.py        # 11
+    events.py                 # 12
+    orders_profit.py          # 13
+    settings.py               # 14
 ```
 
 ---
@@ -103,7 +102,6 @@ seller_dashboard/
 | Restyle the UI | `core/styles.py` (tokens + CSS). |
 | Add/rename a page | add a `modules/<name>.py` with `render(nav)`, register it in `app.py::PAGES`. |
 | Tune notification triggers | Settings → Notifications, logic in `core/notifier.py`. |
-| Switch the automation model | `core/assistant.py::MODEL`. |
 
 ### Mock → live checklist
 1. Settings → turn off the relevant **Use MOCK** toggle.
@@ -115,6 +113,4 @@ seller_dashboard/
 
 ## 🔒 Notes
 - Secrets are stored in the local SQLite DB (`data/seller.db`), which is git-ignored.
-- The automation assistant only **suggests**; all write-actions (tasks, listings, prices) require an explicit confirmation click.
 - Built and tested on Python 3.11+.
-```

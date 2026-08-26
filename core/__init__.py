@@ -1,1 +1,1 @@
-"""Core package: persistence, abstractions, connectors, styling and assistant."""
+"""Core package: persistence, abstractions, connectors, and styling."""

@@ -1,8 +1,7 @@
 # 🛠️ Developer Guide — Amazon.ae Seller Dashboard
 
 This is the **complete, self-contained reference** for editing the app and wiring
-real APIs. You do not need any chat history — everything you need is here and in
-the code comments. Keep this file with the project.
+real APIs. Keep this file with the project.
 
 ---
 
@@ -12,7 +11,7 @@ the code comments. Keep this file with the project.
    Amazon directly. To go live, you only edit that one file (+ paste credentials
    in Settings). The UI keeps working unchanged.
 2. **Every durable thing is in SQLite via `core/db.py`.** Settings, secrets,
-   tasks, price history, catalog, chat — all there. Nothing important lives in
+   tasks, price history, and catalog state are all there. Nothing important lives in
    memory.
 3. **Secrets are entered in the Settings page (⚙️), not hard-coded.** They're
    saved into `data/seller.db`. Mock/live is a toggle per connector.
@@ -42,7 +41,6 @@ Login: `admin` / `your local password`. Stop with `Ctrl + C` in the terminal.
 | Wire a real Amazon API | `core/api_client.py` (find the method, replace the `TODO`) |
 | Connect my inventory website | Settings → URL+token, then `core/inventory_source.py::fetch_inventory()` |
 | Wire connect.oskarme.com | Settings → URL+token, then `core/oskar_source.py` |
-| Enable the live automation assistant | Settings → paste provider key (model in `core/assistant.py::MODEL`) |
 | Turn on email/Telegram alerts | Settings → Notifications tab |
 | Change mock numbers/items | `core/mock_data.py` |
 | Restyle the look | `core/styles.py` (colors in `PALETTE`, CSS in `inject_global_css`) |
@@ -65,7 +63,6 @@ you can also set them programmatically with `db.set_setting(key, value)`.
 | `use_mock_oskar` | "1" = mock enrichment, "0" = live |
 | `inventory_base_url`, `inventory_auth_token` | your inventory website |
 | `oskar_base_url`, `oskar_token` | connect.oskarme.com |
-| `provider_api_key` | enables live automation assistant |
 | `amazon_lwa_client_id`, `amazon_lwa_client_secret`, `amazon_refresh_token` | SP-API LWA auth |
 | `amazon_marketplace_id` | UAE = `A2VIGQ35RCS4UG` |
 | `amazon_ads_profile_id` | Amazon Ads profile |
@@ -191,13 +188,7 @@ warehouse_qty, cost` (or adjust the mapping in that function). Turn off
   A generic Open-Graph/JSON-LD scraper is already implemented as the fallback;
   add the oskarme API call above it for supported URLs.
 
-### 5e. provider assistant — already wired
-Just paste your key in Settings (`provider_api_key`). Model is
-`core/assistant.py::MODEL = "automation-opus-4-20250514"`. The live context sent to
-automation is built in `assistant.build_context()` — add fields there to give it
-more awareness.
-
-### 5f. Email + Telegram — already wired
+### 5e. Email + Telegram — already wired
 `core/notifier.py`. Fill SMTP / Telegram fields in Settings and toggle the
 channels on. Use the **Settings → Test** tab to send a test message.
 
@@ -246,7 +237,8 @@ _VALID_HASHES = {"<the-hash-you-printed>"}
 ## 8. Database — schema & backup
 
 Tables (see `core/db.py::init_db`): `settings`, `tasks`, `price_history`,
-`catalog`, `stock_rules`, `ready_to_list`, `chat_history`.
+`catalog`, `stock_rules`, `ready_to_list`, `fulfilment_overrides`, `restock_queue`,
+`hazmat_status`, and `hazmat_status_changes`.
 
 - **Back up your data:** copy `data\seller.db` somewhere safe. It holds your
   settings, secrets, tasks and price history.
@@ -271,7 +263,7 @@ the file + line number tell you exactly where to look.
 
 - [ ] Keep the whole `seller_dashboard\` folder (the source of truth).
 - [ ] Keep `seller_dashboard_full.zip` (portable copy) in a second location / cloud.
-- [ ] Keep `ALL_CODE.md` (every file in one document) and this `DEVELOPER_GUIDE.md`.
+- [ ] Keep this `DEVELOPER_GUIDE.md` with the source tree.
 - [ ] Optionally `git init` the folder and push to a private GitHub repo:
   ```powershell
   cd "C:\Users\Admin\Desktop\New folder\seller_dashboard"

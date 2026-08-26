@@ -8,9 +8,8 @@ api_client; mock now), extracts their keywords, then generates an optimized
 Title / Bullets / Keywords / Description that respects Amazon policy (length, no
 promo claims). Output is shown in copyable code blocks with Export.
 
-optimize_item() is the reusable entry the Intake module also calls. Generation is
-routed through assistant.answer() when an provider key is set, else a
-deterministic rule-based builder (mock_data.optimized_listing).
+optimize_item() is the reusable entry the Intake module also calls. Generation
+uses the deterministic rule-based builder in mock_data.optimized_listing.
 """
 
 from __future__ import annotations

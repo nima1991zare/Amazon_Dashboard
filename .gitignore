@@ -11,6 +11,7 @@ env/
 
 # Local database & data
 data/*.db
+data/.sc_profile*/
 *.sqlite
 *.sqlite3
 

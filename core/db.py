@@ -4,7 +4,7 @@ core/db.py
 SQLite persistence layer. EVERYTHING durable lives here: user settings/secrets,
 the central Tasks feed, captured price history, the known Amazon catalog (used to
 classify new-arrival vs restock), per-brand/category stock rules, a "ready to
-list" queue, and the automation assistant chat history.
+list" queue, fulfilment overrides, restock queues, and hazmat status.
 
 All other modules import these helpers — they never touch sqlite3 directly. This
 keeps the storage concern in one file so the schema can evolve in one place.
@@ -103,13 +103,6 @@ def init_db() -> None:
                 price       REAL,
                 images      TEXT,          -- JSON list of urls
                 payload     TEXT           -- JSON of full optimized listing
-            );
-
-            CREATE TABLE IF NOT EXISTS chat_history (
-                id          INTEGER PRIMARY KEY AUTOINCREMENT,
-                created_at  TEXT,
-                role        TEXT,          -- user | assistant
-                content     TEXT
             );
 
             CREATE TABLE IF NOT EXISTS fulfilment_overrides (
@@ -468,27 +461,3 @@ def set_restock_status(sku: str, status: str, asin: str = "") -> None:
 def remove_restock(sku: str) -> None:
     with _conn() as c:
         c.execute("DELETE FROM restock_queue WHERE sku=?", (sku,))
-
-
-# ---------------------------------------------------------------------------
-# CHAT HISTORY
-# ---------------------------------------------------------------------------
-def add_chat(role: str, content: str) -> None:
-    with _conn() as c:
-        c.execute(
-            "INSERT INTO chat_history(created_at,role,content) VALUES(?,?,?)",
-            (_now(), role, content),
-        )
-
-
-def get_chat(limit: int = 50) -> list[dict]:
-    with _conn() as c:
-        rows = c.execute(
-            "SELECT * FROM chat_history ORDER BY id DESC LIMIT ?", (limit,)
-        ).fetchall()
-    return [dict(r) for r in reversed(rows)]
-
-
-def clear_chat() -> None:
-    with _conn() as c:
-        c.execute("DELETE FROM chat_history")

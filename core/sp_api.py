@@ -109,7 +109,7 @@ def access_token() -> str:
     import requests
     c = creds()
     if not configured():
-        raise RuntimeError("SP-API credentials are incomplete (Settings → automation & Amazon).")
+        raise RuntimeError("SP-API credentials are incomplete (Settings → Amazon).")
     now = time.time()
     cached = _TOKEN_CACHE.get(c["refresh_token"])
     if cached and cached[1] > now + 30:

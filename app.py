@@ -37,9 +37,8 @@ from core.styles import inject_global_css
 from core import mock_data
 
 from modules import (home, intake, optimization, stock, pricing, advertising,
-                     market_analysis, deals, assets, aplus_studio, fba,
-                     hazmat_inactive, events, orders_profit,
-                     settings as settings_mod, ai_assistant)
+                     market_analysis, deals, assets, fba, hazmat_inactive,
+                     events, orders_profit, settings as settings_mod)
 
 # Page registry: label → (icon, render fn). Order = sidebar order.
 PAGES = {
@@ -52,12 +51,10 @@ PAGES = {
     "Market Analysis":                   ("📊", market_analysis.render),
     "Deals":                             ("🔥", deals.render),
     "Asset Management":                  ("🎨", assets.render),
-    "A+ Content Studio":                 ("✨", aplus_studio.render),
     "FBA / Warehouse Optimization":      ("🚚", fba.render),
     "Hazmat & Inactive":                 ("☣️", hazmat_inactive.render),
     "Event Planner":                     ("📅", events.render),
     "Orders & Profit":                   ("🧾", orders_profit.render),
-    "automation Assistant":                      ("🤖", ai_assistant.render),
     "Settings":                          ("⚙️", settings_mod.render),
 }
 
@@ -96,16 +93,10 @@ def _sidebar() -> str:
         # Honor programmatic navigation requests.
         default_idx = labels.index(st.session_state.get("nav_choice", "Home")) \
             if st.session_state.get("nav_choice") in labels else 0
-        if st.session_state.pop("goto_assistant", False):
-            default_idx = labels.index("automation Assistant")
-
         choice = st.radio("Navigation", labels, index=default_idx,
                           format_func=lambda k: f"{PAGES[k][0]}  {k}",
                           label_visibility="collapsed", key="nav_radio")
         st.session_state["nav_choice"] = choice
-
-        # Persistent automation quick-ask.
-        ai_assistant.render_sidebar_quickask()
 
         st.markdown("---")
         c1, c2 = st.columns(2)

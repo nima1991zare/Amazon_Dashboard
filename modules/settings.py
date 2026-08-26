@@ -8,8 +8,7 @@ Persists ALL configuration/secrets in SQLite (never memory):
   * connect.oskarme.com base URL + auth (for later)
   * Telegram bot token + chat id
   * SMTP email credentials
-  * provider API key (enables the live automation assistant)
-  * Amazon API keys (for later)
+  * Amazon API keys
   * USE_MOCK toggles for Amazon / inventory / oskar connectors
   * Notification channel toggles + per-event triggers
 Includes a "Send test notification" button to verify channels.
@@ -20,7 +19,7 @@ import streamlit as st
 
 from core import db, notifier
 from core.components import page_header
-from core.styles import section_label, badge, alert
+from core.styles import section_label
 
 
 def _text(key: str, label: str, password: bool = False, placeholder: str = "") -> None:
@@ -42,7 +41,7 @@ def render(nav=None) -> None:
     page_header("Settings", "Connections, secrets and notification rules (saved to SQLite)",
                 icon="⚙️")
 
-    t1, t2, t3, t4 = st.tabs(["🔌 Connections", "🔔 Notifications", "🤖 automation & Amazon", "🧪 Test"])
+    t1, t2, t3, t4 = st.tabs(["🔌 Connections", "🔔 Notifications", "🛒 Amazon", "🧪 Test"])
 
     with t1:
         st.markdown(section_label("Data source modes"), unsafe_allow_html=True)
@@ -114,42 +113,6 @@ def render(nav=None) -> None:
         _toggle("notify_on_daily_tasks", "High-priority daily tasks", True)
 
     with t3:
-        st.markdown(section_label("provider (automation — powers all automation features)"),
-                    unsafe_allow_html=True)
-        _text("provider_api_key", "provider API key", password=True,
-              placeholder="your-api-key-here")
-        has_key = bool(db.get_setting("provider_api_key", ""))
-        st.markdown(badge("Live automation enabled" if has_key else "Rule-based fallback active",
-                          "green" if has_key else "amber"), unsafe_allow_html=True)
-        _MODELS = ["automation-opus-4-8", "automation-opus-4-6",
-                   "automation-sonnet-4-6", "automation-sonnet-4-5"]
-        cur_m = db.get_setting("provider_model", "") or "automation-opus-4-8"
-        mdl = st.selectbox(
-            "automation model (used for listing copy, A+ content, assistant, optimization)",
-            _MODELS, index=_MODELS.index(cur_m) if cur_m in _MODELS else 0,
-            help="Opus 4.8 = most capable (best listing copy). Sonnet = faster/cheaper "
-                 "for bulk runs.")
-        if mdl != cur_m:
-            db.set_setting("provider_model", mdl)
-        st.caption("automation writes titles, bullets, descriptions & keywords during Auto Item "
-                   "Creation when a key is set — far better than the rule-based fallback.")
-
-        st.markdown(section_label("provider (A+ Content Studio image generation)"),
-                    unsafe_allow_html=True)
-        _text("provider_api_key", "provider API key", password=True, placeholder="sk-...")
-        _IMG_MODELS = ["model-2", "model-1.5", "model-1", "model-1-mini"]
-        cur_im = db.get_setting("image_model", "") or "model-2"
-        imdl = st.selectbox("Image model", _IMG_MODELS,
-                            index=_IMG_MODELS.index(cur_im) if cur_im in _IMG_MODELS else 0,
-                            help="model-2 = newest/best. mini = cheaper/faster for drafts.")
-        if imdl != cur_im:
-            db.set_setting("image_model", imdl)
-        has_img = bool(db.get_setting("provider_api_key", ""))
-        st.markdown(badge(f"Image generation enabled ({imdl})" if has_img
-                          else "Image generation off",
-                          "green" if has_img else "amber"), unsafe_allow_html=True)
-        st.caption("Used by A+ Content Studio to render prompts into actual images.")
-
         st.markdown(section_label("Amazon SP-API (live listing creation)"), unsafe_allow_html=True)
         st.caption("Turn off 'Use MOCK Amazon' (Connections tab) to push real listings.")
         _text("amazon_lwa_client_id", "LWA client id")
@@ -194,6 +157,3 @@ def render(nav=None) -> None:
             db.clear_tasks()
             st.session_state.pop("tasks_seeded", None)
             st.success("Tasks cleared.")
-        if st.button("🗑️ Clear chat history"):
-            db.clear_chat()
-            st.success("Chat history cleared.")

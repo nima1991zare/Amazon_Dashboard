@@ -1643,7 +1643,7 @@ def _listing_copy(draft: dict) -> dict:
        • Title  : < 200 chars, brand + type + keyword-rich feature phrases (SEO).
        • Bullets: 5-6, each = Bold Lead-in: 2-3 sentences; LAST = 'What You Get:'.
        • Desc   : keyword-dense paragraph.
-    Uses automation when an provider key is set, else a structured rule-based builder."""
+    Uses a structured rule-based builder so output is stable and available offline."""
     bd = _brand_defaults()
     brand = draft.get("brand") or bd["brand"] or "Porodo"
     name = draft.get("title", "")
@@ -1653,56 +1653,7 @@ def _listing_copy(draft: dict) -> dict:
     # Strip any "Free" qualifier before the warranty term (per listing rules).
     warranty = re.sub(r"\bfree\s+", "", warranty, flags=re.I).strip()
 
-    key = db.get_setting("provider_api_key", "")
-    if key and (name or feats):
-        try:
-            from core import assistant
-            system = ("You are an expert Amazon.ae SEO listing copywriter. You write "
-                      "keyword-rich, policy-compliant copy that ranks high and reads naturally. "
-                      "Return ONLY valid JSON.")
-            prompt = (
-                f"Brand: {brand}\nProduct: {name}\nColor: {color}\n"
-                f"Warranty/Support line (use verbatim in the last bullet): {warranty}\n"
-                f"Product features/specs:\n" + "\n".join("- " + f for f in feats) +
-                "\n\nWrite an Amazon.ae listing as JSON with keys title, bullets, highlights, description, keywords.\n\n"
-                "TITLE (string): ONE line, MUST be UNDER 200 characters (aim 185-198). Begin with the "
-                "Brand, then the product type, then the most important features/specs as "
-                "comma/ampersand-separated keyword phrases — mirror how top-selling Amazon listings "
-                "pack searchable keywords buyers actually type, using ONLY terms this product truly has. "
-                "Title Case. NO promotional words (best, cheap, sale, #1, free shipping, guarantee).\n\n"
-                "BULLETS (array of 5 to 6 strings): order by feature importance. Each non-final bullet = "
-                "a Bold Lead-in Phrase, then ': ', then 2-3 complete sentences of benefit-led, simple, "
-                "readable copy that still weaves in the important keywords (e.g. "
-                "'Powerful 2950W Dual Boiler: <2-3 sentences>'). The FINAL bullet MUST begin with "
-                f"'What You Get:' and list the product plus this exact text: '{warranty}'.\n\n"
-                "HIGHLIGHTS (array of 5 to 6 strings): short benefit-driven feature phrases, NOT full "
-                "sentences, each UNDER 100 characters (e.g. 'Hands-Free Waist Cooling', "
-                "'Up to 5 Hours Runtime'). Do NOT repeat the brand or the product type already in the "
-                "title. Title Case, no ending punctuation.\n\n"
-                "DESCRIPTION (string): a keyword-dense paragraph of 4-6 sentences that repeats and varies "
-                "the most important search keywords, specs and use-cases (it aids search even if unread).\n\n"
-                "KEYWORDS (string): 35-50 comma-separated backend search terms — include synonyms, "
-                "use-cases, audiences, materials and the localized variants buyers actually type; "
-                "do not repeat the brand. Maximize coverage.\n\n"
-                "Return JSON only.")
-            txt, status = assistant.complete(system, prompt, max_tokens=1800)
-            if status == "ok" and txt and "{" in txt:
-                data = json.loads(txt[txt.find("{"):txt.rfind("}") + 1])
-                title = str(data.get("title", "")).strip()[:198]
-                bullets = [str(b).strip() for b in data.get("bullets", []) if str(b).strip()][:6]
-                if bullets and not bullets[-1].lower().startswith("what you get"):
-                    bullets.append(f"What You Get: {name} — {warranty}.")
-                highlights = [str(h).strip()[:125] for h in data.get("highlights", [])
-                              if str(h).strip()][:6]
-                if not highlights:
-                    highlights = _fallback_highlights(draft)
-                return {"title": title, "bullets": bullets, "highlights": highlights,
-                        "description": str(data.get("description", "")),
-                        "keywords": str(data.get("keywords", ""))}
-        except Exception:
-            pass
-
-    # ---- Structured rule-based fallback (same shape, keyword-packed) ----
+    # Build stable, keyword-packed copy from parsed product fields.
     title = name if (brand and brand.lower() in name.lower()) else f"{brand} {name}".strip()
     # Build keyword phrases: prefer descriptive features (skip raw spec labels like
     # "Rated Voltage"), and synthesise a battery keyword from the parsed mAh.
@@ -1798,113 +1749,6 @@ def _build_feed_items(ready: list) -> tuple:
     return items, families
 
 
-_BADGE_MAX_BYTES = 50000   # badges are tiny (~2-7 KB); product photos are 100 KB+
-
-
-def _detect_row_badges(xlsx_bytes: bytes) -> tuple:
-    """Read embedded BADGE images from an .xlsx and map each to its row. A row can
-    hold several images (product photos + a small badge); the badge is the SMALL,
-    repeated image — large product photos are ignored.
-    Returns ({row_index_0based: image_md5}, {image_md5: image_bytes})."""
-    import zipfile
-    import hashlib
-    import posixpath
-    from collections import defaultdict, Counter
-    from xml.etree import ElementTree as ET
-    SD = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing"
-    A = "http://schemas.openxmlformats.org/drawingml/2006/main"
-    R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
-    row_hash, hash_bytes = {}, {}
-    try:
-        z = zipfile.ZipFile(io.BytesIO(xlsx_bytes))
-        names = z.namelist()
-        media = {}  # path -> (md5, bytes)
-        for n in names:
-            if n.startswith("xl/media/"):
-                b = z.read(n)
-                media[n] = (hashlib.md5(b).hexdigest(), b)
-        row_imgs = defaultdict(list)  # row -> [(hash, size, bytes)]
-        for dn in [n for n in names if re.match(r"xl/drawings/drawing\d+\.xml$", n)]:
-            rels = "xl/drawings/_rels/" + dn.split("/")[-1] + ".rels"
-            rid2m = {}
-            if rels in names:
-                for rel in ET.fromstring(z.read(rels)):
-                    t = rel.get("Target", "")
-                    rid2m[rel.get("Id")] = (t.lstrip("/") if t.startswith("/")
-                                            else posixpath.normpath(posixpath.join("xl/drawings", t)))
-            for anchor in ET.fromstring(z.read(dn)):
-                frm = anchor.find(f"{{{SD}}}from")
-                blip = anchor.find(f".//{{{A}}}blip")
-                if frm is None or blip is None:
-                    continue
-                row = int(frm.find(f"{{{SD}}}row").text)
-                m = rid2m.get(blip.get(f"{{{R}}}embed"))
-                if m in media:
-                    h, b = media[m]
-                    row_imgs[row].append((h, len(b), b))
-        # Badge = a SMALL image; when a row has several, prefer the one whose image
-        # repeats across the most rows (the shared badge), then the smallest.
-        freq = Counter(h for v in row_imgs.values()
-                       for (h, sz, _) in v if sz <= _BADGE_MAX_BYTES)
-        for row, imgs in row_imgs.items():
-            cands = [(h, sz, b) for (h, sz, b) in imgs if sz <= _BADGE_MAX_BYTES]
-            if not cands:
-                continue
-            cands.sort(key=lambda x: (-freq[x[0]], x[1]))
-            h, sz, b = cands[0]
-            row_hash[row] = h
-            hash_bytes[h] = b
-    except Exception:
-        pass
-    return row_hash, hash_bytes
-
-
-def _badge_media_type(b: bytes) -> str:
-    if b[:8] == b"\x89PNG\r\n\x1a\n":
-        return "image/png"
-    if b[:3] == b"\xff\xd8\xff":
-        return "image/jpeg"
-    if b[:6] in (b"GIF87a", b"GIF89a"):
-        return "image/gif"
-    if b[:4] == b"RIFF" and b[8:12] == b"WEBP":
-        return "image/webp"
-    return ""
-
-
-def _classify_badge(img_bytes: bytes, badge_hash: str):
-    """automation-vision classify a badge image → True (New Arrival) / False (other) /
-    None (unknown). Cached per image fingerprint."""
-    cache = st.session_state.setdefault("aic_badge_class", {})
-    if badge_hash in cache:
-        return cache[badge_hash]
-    res = None
-    mt = _badge_media_type(img_bytes or b"")
-    key = db.get_setting("provider_api_key", "")
-    if key and mt:
-        try:
-            import provider
-            import base64
-            from core import assistant
-            c = provider.provider(api_key=key)
-            b64 = base64.b64encode(img_bytes).decode()
-            r = c.messages.create(
-                model=assistant.model(), max_tokens=80,
-                messages=[{"role": "user", "content": [
-                    {"type": "image", "source": {"type": "base64", "media_type": mt, "data": b64}},
-                    {"type": "text", "text": "This is a small product badge/sticker from a price "
-                     "list. Return STRICT JSON {\"is_new_arrival\": true|false}. true ONLY if it "
-                     "indicates a NEW ARRIVAL / new product. A price/sale/discount/'new price' "
-                     "badge is false."}]}])
-            txt = "".join(x.text for x in r.content if hasattr(x, "text"))
-            m = re.search(r'"is_new_arrival"\s*:\s*(true|false)', txt, re.I)
-            if m:
-                res = (m.group(1).lower() == "true")
-        except Exception:
-            res = None
-    cache[badge_hash] = res
-    return res
-
-
 def _uploads_to_texts(files) -> list:
     """Extract text from a list of uploaded packaging/manual files (PDF/TXT/CSV/XLSX)."""
     out = []
@@ -1996,13 +1840,6 @@ def _fetch_drafts() -> list[dict]:
             with st.spinner("Reading price list and fetching product images…"):
                 df = _load_pricelist(up, use_sample)
                 records, imgs_by_sku, imgok_by_sku = [], {}, {}
-                # Detect embedded badge images and map them to rows (xlsx only),
-                # then classify each DISTINCT badge once (New Arrival vs other).
-                row_badge, badge_bytes = ({}, {})
-                if up and up.name.lower().endswith(".xlsx"):
-                    row_badge, badge_bytes = _detect_row_badges(up.getvalue())
-                    for h in set(row_badge.values()):
-                        _classify_badge(badge_bytes.get(h, b""), h)
                 for _, r in df.iterrows():
                     sku = str(r.get("sku") or "").strip()
                     media = str(r.get("media") or "")
@@ -2013,19 +1850,9 @@ def _fetch_drafts() -> list[dict]:
                     imgs_by_sku[sku] = res["images"]
                     imgok_by_sku[sku] = res["ok"]
                     rec = {k: r.get(k) for k in r.index}
-                    # Find a badge on this row (allow ±1 row drift in the anchor).
-                    rr = rec.get("_row")
-                    bh = None
-                    if rr is not None:
-                        for off in (0, 1, -1):
-                            if (rr + off) in row_badge:
-                                bh = row_badge[rr + off]
-                                break
-                    rec["badge_hash"] = bh
                     records.append(rec)
                 base = {"sig": pl_sig, "records": records, "imgs": imgs_by_sku,
-                        "imgok": imgok_by_sku, "badge_bytes": badge_bytes,
-                        "has_badges": bool(row_badge)}
+                        "imgok": imgok_by_sku}
                 st.session_state["aic_base"] = base
         records = base["records"]
         st.caption(f"Parsed {len(records)} product(s); images fetched from connect.oskarme.com.")
@@ -2093,7 +1920,6 @@ def _fetch_drafts() -> list[dict]:
             dr = _build_draft_from_row(
                 rec, base["imgs"].get(sku, []), base["imgok"].get(sku, False),
                 pack_texts, man_texts)
-            dr["badge_hash"] = rec.get("badge_hash")
             drafts.append(dr)
         st.session_state["aic_drafts"] = drafts
     else:
@@ -2174,8 +2000,7 @@ def _created_local(iso_utc: str):
 
 
 def _cached_copy(draft: dict) -> dict:
-    """Cache the (automation) listing copy per item so it isn't regenerated on every
-    Streamlit rerun — only when the title/feature/brand actually change. Big speedup."""
+    """Cache listing copy until the title, feature text, or brand changes."""
     sig = hash((str(draft.get("title", "")), str(draft.get("feature", "")),
                str(draft.get("brand", ""))))
     key = str(draft.get("sku") or draft.get("title") or "")
@@ -2188,50 +2013,42 @@ def _cached_copy(draft: dict) -> dict:
     return cp
 
 
-_POLICY_SYSTEM = (
-    "You are an Amazon.ae marketplace compliance reviewer for a seller who is the authorized "
-    "brand owner / distributor of these HOUSE brands: Green Lion, Porodo, Porodo Lifestyle, "
-    "Powerology, LePresso. The seller's own brand on a product is ALWAYS fine — never flag a "
-    "house brand, and NEVER flag merely because a brand name appears in the title or because "
-    "the title brand differs from a configured default. Given ONE product (title + features), "
-    "decide if it is safe to auto-list or should be FLAGGED for a REAL Amazon policy problem. "
-    "Ordinary consumer accessories (cases, holders, cables, chargers, fans, organizers, "
-    "speakers, car accessories) are normally OK. Only flag genuine risks. Flag categories: "
-    "'Restricted product' (weapons, knives marketed for self-defense, certain medical/health "
-    "devices, hazardous goods), 'Trademark / IP' (uses a THIRD-PARTY brand's logo/character/"
-    "design without authorization — e.g. Apple, Samsung, Nike, Disney — or a counterfeit "
-    "look-alike; do NOT flag the seller's own house brands), 'Category approval' (needs Amazon "
-    "approval/gating), 'Prohibited content', 'Safety / compliance'. Return STRICT JSON only: "
-    '{"status":"ok"|"flag","flag":"<one category or empty>","reason":"<short why, or empty>"}')
+_POLICY_RULES = (
+    ("Restricted product",
+     r"\b(switchblade|brass knuckles|stun gun|taser|pepper spray|self[- ]defen[cs]e knife)\b"),
+    ("Category approval",
+     r"\b(vape|e-cigarette|tobacco|nicotine|cbd|cannabis|alcoholic beverage|pesticide)\b"),
+    ("Prohibited content", r"\b(counterfeit|fake branded|replica)\b"),
+    ("Safety / compliance",
+     r"\b(prescription|medical device|diagnos(?:e|is|tic)|cures?|treats? (?:cancer|diabetes))\b"),
+)
+_THIRD_PARTY_MARKS = ("apple", "samsung", "nike", "disney")
+_TRADEMARK_RISK = re.compile(r"\b(logo|character|unlicensed|replica|look-alike|counterfeit)\b", re.I)
 
 
 def _policy_check(draft: dict) -> dict:
-    """automation compliance gate per item → {'status','flag','reason'}. Cached per title.
-    Falls back to 'ok' (with a note) if no automation key, so it never blocks silently
-    on a technical failure — only on a real, stated policy concern."""
+    """Apply conservative local policy rules and cache the result per item."""
     key = str(draft.get("sku") or draft.get("title") or "")
     cache = st.session_state.setdefault("aic_policy_cache", {})
-    sig = hash((str(draft.get("title", "")), str(draft.get("feature", ""))[:400], 2))
+    sig = hash((str(draft.get("title", "")), str(draft.get("feature", ""))[:400], 3))
     ent = cache.get(key)
     if ent and ent[0] == sig:
         return ent[1]
-    if not db.get_setting("provider_api_key", ""):
-        res = {"status": "ok", "flag": "", "reason": "(no automation key — policy check skipped)"}
-        cache[key] = (sig, res)
-        return res
-    try:
-        from core import assistant
-        prompt = (f"Product: {draft.get('title','')}\nBrand: {draft.get('brand','')}\n"
-                  f"Features:\n{draft.get('feature','')[:1200]}")
-        txt, status = assistant.complete(_POLICY_SYSTEM, prompt, max_tokens=300)
-        data = None
-        if status == "ok" and txt and "{" in txt:
-            data = json.loads(txt[txt.find("{"):txt.rfind("}") + 1])
-        res = ({"status": data.get("status", "ok"), "flag": data.get("flag", ""),
-                "reason": data.get("reason", "")} if data
-               else {"status": "ok", "flag": "", "reason": ""})
-    except Exception:
-        res = {"status": "ok", "flag": "", "reason": "(policy check error)"}
+    text = " ".join(str(draft.get(k, "") or "") for k in ("title", "brand", "feature"))
+    res = {"status": "ok", "flag": "", "reason": "No configured policy rules matched."}
+    for category, pattern in _POLICY_RULES:
+        match = re.search(pattern, text, re.I)
+        if match:
+            res = {"status": "flag", "flag": category,
+                   "reason": f"Review required: matched '{match.group(0)}'."}
+            break
+    if res["status"] == "ok" and _TRADEMARK_RISK.search(text):
+        own_brands = {b.lower() for b in _seller_brands()}
+        mark = next((m for m in _THIRD_PARTY_MARKS
+                     if m in text.lower() and m not in own_brands), "")
+        if mark:
+            res = {"status": "flag", "flag": "Trademark / IP",
+                   "reason": f"Review potentially unauthorized {mark.title()} branding."}
     cache[key] = (sig, res)
     return res
 
@@ -2430,7 +2247,7 @@ def _auto_creation_tab() -> None:
     valid_pts = _valid_product_types()
     pt_overrides = st.session_state.setdefault("aic_pt_override", {})
 
-    # Policy + catalog scan (explicit, cached → no per-render API/automation calls).
+    # Policy + catalog scan is explicit and cached to avoid repeated connector calls.
     sc = st.columns([1, 2])
     if sc[0].button("🛡️ Run policy + catalog scan", use_container_width=True):
         with st.spinner("Checking Amazon policies and catalogue existence…"):

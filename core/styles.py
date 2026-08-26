@@ -5,7 +5,7 @@ Design tokens + premium dark glassmorphism CSS, plus small HTML helpers for KPI
 cards, badges and alert banners. Injected once per page via inject_global_css().
 
 Palette: deep slate backgrounds, neon accents — emerald (ok), amber (warn),
-coral (alert), electric blue (actions/automation).
+coral (alert), and electric blue (actions).
 """
 
 import streamlit as st

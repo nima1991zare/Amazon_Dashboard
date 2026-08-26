@@ -5,6 +5,4 @@ requests>=2.31
 beautifulsoup4>=4.12
 openpyxl>=3.1
 pypdf>=4.0
-provider>=0.39
-provider>=1.40
 playwright>=1.40    ; needed for Hazmat auto-pull (run: playwright install chromium)
