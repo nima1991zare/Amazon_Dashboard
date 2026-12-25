@@ -114,3 +114,14 @@ seller_dashboard/
 ## 🔒 Notes
 - Secrets are stored in the local SQLite DB (`data/seller.db`), which is git-ignored.
 - Built and tested on Python 3.11+.
+
+---
+
+### Built by Nima Zare
+
+**Nima Zare** — Full-Stack Developer & Product Builder · Shiraz, Iran · remote worldwide
+
+- Portfolio: [nimabuild.podu.dev](https://nimabuild.podu.dev/)
+- GitHub: [@nimabuild](https://github.com/nimabuild)
+- LinkedIn: [nima-zare-dev](https://www.linkedin.com/in/nima-zare-dev/)
+- Email: nima1991zare@gmail.com
